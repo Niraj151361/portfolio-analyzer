@@ -1,0 +1,27 @@
+name: Portfolio analysis
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # adds a "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python portfolio_analyzer.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portfolio-charts
+          path: "*.png"
+          if-no-files-found: error
