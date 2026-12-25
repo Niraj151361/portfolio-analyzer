@@ -1,6 +1,10 @@
 """Analyze a stock portfolio: performance, risk, correlation, and charts.
 
-Run with: python portfolio_analyzer.py
+Command line:  python portfolio_analyzer.py
+Web app:       streamlit run streamlit_app.py
+
+The web app imports prepare_weights, download_close and analyze from this file,
+so both versions always calculate the numbers the same way.
 """
 
 import sys
@@ -17,7 +21,7 @@ import yfinance as yf
 from matplotlib.ticker import PercentFormatter
 
 # ==========================================
-# SETTINGS - EDIT THESE
+# SETTINGS - EDIT THESE (the web app asks for its own)
 # ==========================================
 
 # Your portfolio, as "TICKER": weight. Use Yahoo Finance symbols (e.g. "BRK-B").
@@ -32,7 +36,7 @@ PORTFOLIO = {
 }
 
 START_DATE = "2021-01-01"
-END_DATE = None  # None = up to today, or a date such as "2025-12-31"
+END_DATE = None  # None = up to today, or a date such as "2025-12-31" (that day is not included)
 
 RISK_FREE_RATE = 0.04
 BENCHMARK = "^GSPC"  # S&P 500 price index, excludes dividends ("^SP500TR" includes them)
@@ -51,31 +55,34 @@ class PortfolioError(Exception):
 # ==========================================
 
 
-def prepare_weights(portfolio):
-    """Validate the portfolio and return weights that sum to 1."""
+def prepare_weights(portfolio, notify=print):
+    """Validate the portfolio and return weights that sum to 1.
+
+    notify is called with each warning. The web app uses it to show them on the page.
+    """
     if not portfolio:
-        raise PortfolioError("PORTFOLIO is empty.")
+        raise PortfolioError("The portfolio is empty.")
 
     weights = pd.Series(portfolio, dtype=float)
     weights.index = weights.index.str.strip().str.upper()
 
     if weights.index.has_duplicates:
-        raise PortfolioError("PORTFOLIO lists the same ticker more than once.")
+        raise PortfolioError("The portfolio lists the same ticker more than once.")
     if not (np.isfinite(weights) & (weights > 0)).all():
         raise PortfolioError("Every weight must be a number greater than 0.")
 
     total_weight = weights.sum()
     if not np.isclose(total_weight, 1.0):
-        print(f"WARNING: weights add up to {total_weight:.2%}, not 100%. Normalizing them.")
+        notify(f"WARNING: weights add up to {total_weight:.2%}, not 100%. Normalizing them.")
         weights = weights / total_weight
     return weights
 
 
-def download_close(tickers, attempts=3):
+def download_close(tickers, start=START_DATE, end=END_DATE, attempts=3):
     """Return adjusted closes: one column per ticker, in the order given."""
     for attempt in range(1, attempts + 1):
         try:
-            data = yf.download(tickers, start=START_DATE, end=END_DATE,
+            data = yf.download(tickers, start=start, end=end,
                                auto_adjust=True, progress=False)
         except Exception as error:
             print(f"Download error: {error}")
@@ -114,7 +121,8 @@ def growth_of_one(returns, start):
     return pd.concat([pd.Series([1.0], index=[start]), (1 + returns).cumprod()])
 
 
-def analyze(weights, prices, benchmark):
+def analyze(weights, prices, benchmark, risk_free_rate=RISK_FREE_RATE, notify=print):
+    """Return the performance metrics and the series behind the charts, as a dict."""
     # Use only days on which every holding has a price
     common = prices.dropna()
     if len(common) < 3:
@@ -123,8 +131,8 @@ def analyze(weights, prices, benchmark):
     # A recently listed stock shortens the period for the whole portfolio
     latest = prices.apply(pd.Series.first_valid_index)
     if (common.index[0] - prices.index[0]).days > 7:
-        print(f"WARNING: analysis starts {common.index[0]:%Y-%m-%d} because "
-              f"{latest.idxmax()} has no earlier data.")
+        notify(f"WARNING: analysis starts {common.index[0]:%Y-%m-%d} because "
+               f"{latest.idxmax()} has no earlier data.")
 
     returns = common.pct_change().dropna()
     # Matches weights to columns by name; assumes daily rebalancing
@@ -151,7 +159,7 @@ def analyze(weights, prices, benchmark):
         "total_return": total_return,
         "annual_return": annual_return,
         "annual_volatility": annual_volatility,
-        "sharpe_ratio": (annual_return - RISK_FREE_RATE) / annual_volatility,
+        "sharpe_ratio": (annual_return - risk_free_rate) / annual_volatility,
         "max_drawdown": drawdown.min(),
         "benchmark_return": benchmark_growth.iloc[-1] - 1,
     }
@@ -163,10 +171,12 @@ def analyze(weights, prices, benchmark):
 
 
 def heading(text):
+    """Print a section title between two rules."""
     print(f"\n{'=' * 42}\n{text:^42}\n{'=' * 42}")
 
 
 def print_report(weights, results):
+    """Print the metrics, allocation and correlation matrix."""
     dates = results["growth"].index
 
     heading("PORTFOLIO PERFORMANCE REPORT")
@@ -186,6 +196,7 @@ def print_report(weights, results):
 
 
 def new_line_chart(title, ylabel):
+    """Create a figure with the shared line-chart styling."""
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.set_title(title, loc="left", fontweight="bold")
     ax.set_ylabel(ylabel)
@@ -196,6 +207,7 @@ def new_line_chart(title, ylabel):
 
 
 def save(fig, filename):
+    """Write a figure to disk and free its memory."""
     fig.tight_layout()
     fig.savefig(filename, dpi=150)
     plt.close(fig)
@@ -203,6 +215,7 @@ def save(fig, filename):
 
 
 def save_charts(weights, results):
+    """Save the growth, drawdown and allocation charts as PNG files."""
     print()
 
     fig, ax = new_line_chart("Portfolio Growth", "Growth of $1")
@@ -233,6 +246,7 @@ def save_charts(weights, results):
 
 
 def main():
+    """Run the full analysis with the settings at the top of this file."""
     weights = prepare_weights(PORTFOLIO)
     print("Downloading price data...")
     prices = download_close(list(weights.index))

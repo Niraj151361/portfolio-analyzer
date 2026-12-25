@@ -1,0 +1,9 @@
+# Set separately so the app still follows each visitor's light or dark mode
+[theme.light]
+primaryColor = "#257de0"
+
+[theme.dark]
+primaryColor = "#257de0"
+
+[server]
+maxUploadSize = 1  # MB; a portfolio CSV is tiny
