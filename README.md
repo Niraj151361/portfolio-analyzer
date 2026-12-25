@@ -8,9 +8,7 @@
 See how a mix of stocks would have performed, how risky it was, and how it
 compares with the S&P 500. Use it as a web app or from the command line.
 
-<!-- After deploying, put your app's address in the next line and move it below this comment:
-**[▶ Open the live app](https://YOUR-APP-NAME.streamlit.app)** - nothing to install.
--->
+**[▶ Open the live app](https://niraj-portfolio-analyzer.streamlit.app)** - nothing to install.
 
 ![Performance metrics and growth chart](docs/results.png)
 
